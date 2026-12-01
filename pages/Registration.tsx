@@ -16,6 +16,7 @@ export default function Registration() {
 
    const handleBack = () => {
       if (step > 1) setStep(step - 1);
+      else navigate('/login');
    };
 
    return (
@@ -221,10 +222,9 @@ export default function Registration() {
             <div className="px-8 py-6 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
                <button
                   onClick={handleBack}
-                  disabled={step === 1}
-                  className={`px-6 py-2.5 rounded-lg font-medium transition-colors ${step === 1 ? 'text-slate-400 cursor-not-allowed' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                  className={`px-6 py-2.5 rounded-lg font-medium transition-colors text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700`}
                >
-                  Back
+                  {step === 1 ? 'Back to login' : 'Back'}
                </button>
 
                <button

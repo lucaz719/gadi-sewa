@@ -10,11 +10,18 @@ from api_routes.dependencies import get_current_user
 
 router = APIRouter(prefix="/gamification", tags=["Gamification"])
 
+
+def _require_self_or_admin(user, user_id: int):
+    """Users may only touch their own rewards; admins may touch any."""
+    if user.role != "admin" and user.id != user_id:
+        raise HTTPException(status_code=403, detail="Not allowed for this user")
+
 def generate_referral_code(length=8):
     return ''.join(random.choices(string.ascii_uppercase + string.digits, k=length))
 
 @router.get("/summary/{user_id}", response_model=schemas.UserRewardSummary)
 def get_user_rewards(user_id: int, db: Session = Depends(get_db), _user=Depends(get_current_user)):
+    _require_self_or_admin(_user, user_id)
     # Calculate points
     total_points = db.query(func.sum(models.GadiPoint.points)).filter(models.GadiPoint.user_id == user_id).scalar() or 0
     
@@ -41,6 +48,7 @@ def get_user_rewards(user_id: int, db: Session = Depends(get_db), _user=Depends(
 
 @router.post("/referral/generate/{user_id}")
 def create_referral(user_id: int, db: Session = Depends(get_db), _user=Depends(get_current_user)):
+    _require_self_or_admin(_user, user_id)
     # Check if user already has an active referral code
     existing = db.query(models.Referral).filter(models.Referral.referrer_id == user_id, models.Referral.status == "Pending").first()
     if existing:
@@ -54,6 +62,8 @@ def create_referral(user_id: int, db: Session = Depends(get_db), _user=Depends(g
 
 @router.post("/points/add")
 def add_points(point_data: schemas.GadiPointCreate, db: Session = Depends(get_db), _user=Depends(get_current_user)):
+    _require_self_or_admin(_user, point_data.user_id)
+    user_id = point_data.user_id  # was undefined below (NameError)
     new_points = models.GadiPoint(
         user_id=point_data.user_id, 
         points=point_data.points, 

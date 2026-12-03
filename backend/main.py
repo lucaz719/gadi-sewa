@@ -24,8 +24,10 @@ def _seed_default_users() -> None:
 
     db = SessionLocal()
     try:
-        # Always check if database is empty, regardless of PRODUCTION setting
-        # This ensures first-run setup works in all environments
+        # Known demo passwords: only seed when explicitly enabled
+        # (SEED_DEFAULT_USERS=true). Never in a deployment that does not ask for it.
+        if os.getenv("SEED_DEFAULT_USERS", "").lower() != "true":
+            return
         if db.query(models.User).count() > 0:
             return
 

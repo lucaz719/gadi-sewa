@@ -8,6 +8,7 @@ from typing import Dict, List
 import models, schemas
 import os
 import time
+import hmac
 import threading
 from collections import defaultdict
 
@@ -15,7 +16,7 @@ router = APIRouter(tags=["Authentication"])
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-for-local-testing-only")
+SECRET_KEY = os.getenv("SECRET_KEY")  # required; no fallback (create_access_token raises if unset)
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 
@@ -27,10 +28,14 @@ _LOGIN_WINDOW_SECONDS = 300  # 5 minutes
 
 
 def _get_client_ip(req: Request) -> str:
-    """Return the real client IP, respecting X-Forwarded-For from reverse proxies."""
+    """Return the client IP behind one reverse proxy.
+
+    Uses the LAST X-Forwarded-For entry (appended by our own proxy). The first
+    entry is client-controlled and can be spoofed to dodge the rate limit.
+    """
     forwarded_for = req.headers.get("X-Forwarded-For")
     if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
+        return forwarded_for.split(",")[-1].strip()
     return req.client.host if req.client else "unknown"
 
 
@@ -82,7 +87,7 @@ def create_access_token(user_id: int, role: str) -> str:
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
-ADMIN_ACCESS_TOKEN = os.getenv("ADMIN_ACCESS_TOKEN", "dev-admin-token-12345")
+ADMIN_ACCESS_TOKEN = os.getenv("ADMIN_ACCESS_TOKEN")  # required for admin login; no fallback
 
 @router.post("/auth/login", response_model=schemas.Token)
 def login(request: schemas.LoginRequest, req: Request, db: Session = Depends(get_db)):
@@ -98,7 +103,7 @@ def login(request: schemas.LoginRequest, req: Request, db: Session = Depends(get
     
     # Special check for admin role
     if user.role == "admin":
-        if not request.access_token or request.access_token != ADMIN_ACCESS_TOKEN:
+        if not ADMIN_ACCESS_TOKEN or not request.access_token or not hmac.compare_digest(request.access_token, ADMIN_ACCESS_TOKEN):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, 
                 detail="Valid Admin Access Token required for superadmin login"

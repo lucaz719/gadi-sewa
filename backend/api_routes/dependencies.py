@@ -26,10 +26,9 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> models.User:
     """Extract and validate the current user from the Authorization header.
 
-    In non-production environments mock tokens ('mock-jwt-token-{role}') are
-    still accepted for backward compatibility with legacy sessions.  In all
-    environments a signed JWT (issued by the login endpoint) is the primary
-    authentication mechanism.
+    Only a signed JWT issued by the login endpoint is accepted. The legacy
+    'mock-jwt-token-{role}' tokens were removed: they logged in as any role
+    whenever the PRODUCTION env var was not set.
     """
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
@@ -46,16 +45,6 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> models.
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
-    # Support legacy mock tokens in non-production environments only.
-    if not os.getenv("PRODUCTION") and token.startswith("mock-jwt-token-"):
-        role = token.removeprefix("mock-jwt-token-")
-        user = db.query(models.User).filter(
-            models.User.role == role,
-            models.User.is_active.is_(True),
-        ).first()
-        if user:
-            return user
 
     # Decode signed JWT.
     if not SECRET_KEY:
@@ -112,3 +101,14 @@ def require_role(*allowed_roles: str):
             )
         return user
     return _dependency
+
+
+def scope_enterprise_id(user: models.User):
+    """Return the enterprise id a query must be limited to, or None for admins.
+
+    Users without an enterprise (and who are not admins) get -1, which
+    matches nothing.
+    """
+    if user.role == "admin":
+        return None
+    return user.enterprise_id if user.enterprise_id is not None else -1
